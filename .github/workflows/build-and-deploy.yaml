@@ -76,6 +76,26 @@ jobs:
           tags: |
             type=sha, prefix=commit-
 
+      # Source maps are generated into a separate staging directory (never
+      # copied into the image), injected with PostHog chunk IDs and uploaded
+      # before the image is pushed. The API key is the "PostHog configured"
+      # signal: without it the step skips and makes zero upload requests, so
+      # unconfigured forks and previews still ship a site. A rejected upload
+      # exits non-zero, failing the job so neither the image push nor the
+      # deploy job can run.
+      - name: Upload source maps to PostHog
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          POSTHOG_CLI_HOST: https://eu.posthog.com
+          POSTHOG_CLI_PROJECT_ID: 102231
+          POSTHOG_CLI_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+        run: |
+          if [ -z "$POSTHOG_CLI_API_KEY" ]; then
+            echo "POSTHOG_API_KEY not configured; skipping source map upload"
+            exit 0
+          fi
+          node scripts/sourcemapRelease.mjs
+
       - name: Build and push Docker image
         id: docker
         uses: docker/build-push-action@v7
@@ -84,17 +104,6 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      - name: Upload sourc map to PostHog
-        if: ${{ github.event_name != 'pull_request' }}
-        env:
-          POSTHOG_CLI_HOST: https://eu.posthog.com
-          POSTHOG_CLI_PROJECT_ID: 102231
-          POSTHOG_CLI_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
-        run: |
-          npm install -g @posthog/cli
-          posthog-cli sourcemap inject --directory dist
-          posthog-cli sourcemap upload --directory dist
 
   deploy:
     runs-on: ubuntu-latest

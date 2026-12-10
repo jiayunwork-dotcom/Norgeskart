@@ -25,6 +25,12 @@ const stylesApiProxy = {
   },
 };
 
+// Source maps contain the full original source and must never be shipped in the
+// deployable `dist` image. They are only generated into the separate staging
+// directory that the release upload step (scripts/sourcemapRelease.mjs) feeds
+// to PostHog, and only when that step opts in via NORGESKART_SOURCEMAPS.
+const emitSourcemaps = process.env.NORGESKART_SOURCEMAPS === 'true';
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
@@ -36,7 +42,7 @@ export default defineConfig({
     exclude: ['maplibre-gl'],
   },
   build: {
-    sourcemap: true,
+    sourcemap: emitSourcemaps,
   },
   server: {
     port: 3000,
